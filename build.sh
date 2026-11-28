@@ -32,6 +32,9 @@ if [[ "${1:-}" == "--install" ]]; then
   cp -R build/BassJump.app "$DEST"
   # Register the Control Center extension right away.
   pluginkit -a "$DEST/Contents/PlugIns/BassJumpControls.appex" 2>/dev/null || true
+  # The widget service caches the extension's widget list; restart it so new or changed
+  # widgets and controls show up in the gallery right away.
+  killall chronod 2>/dev/null || true
   open "$DEST"
   echo "Installed and launched $DEST"
 fi

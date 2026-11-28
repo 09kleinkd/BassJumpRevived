@@ -25,11 +25,6 @@ enum Shared {
     static var isPlaying: Bool { defaults?.bool(forKey: "statusPlaying") ?? false }
     static var presetName: String { defaults?.string(forKey: "presetName") ?? "Custom" }
 
-    static func post(_ name: String) {
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName(name as CFString), nil, nil, true)
-    }
-
     static let presets: [(name: String, symbol: String)] = [
         ("Default", "slider.horizontal.3"), ("Pop", "music.mic"), ("Rock", "guitars"),
         ("R&B", "music.note"), ("Classical", "pianokeys"),
@@ -58,16 +53,6 @@ struct PowerProvider: ControlValueProvider {
     func currentValue() async throws -> Bool { Shared.enabled }
 }
 
-struct SetPowerFromControlIntent: SetValueIntent {
-    static let title: LocalizedStringResource = "Set BassJump"
-    @Parameter(title: "On") var value: Bool
-
-    func perform() async throws -> some IntentResult {
-        Shared.post(value ? "local.bassjump.revived.control.on" : "local.bassjump.revived.control.off")
-        return .result()
-    }
-}
-
 struct BassJumpNightControl: ControlWidget {
     static let kind = "local.bassjump.revived.night"
 
@@ -88,31 +73,7 @@ struct NightProvider: ControlValueProvider {
     func currentValue() async throws -> Bool { Shared.nightMode }
 }
 
-struct SetNightFromControlIntent: SetValueIntent {
-    static let title: LocalizedStringResource = "Set BassJump Night Mode"
-    @Parameter(title: "On") var value: Bool
-
-    func perform() async throws -> some IntentResult {
-        Shared.post(value ? "local.bassjump.revived.night.on" : "local.bassjump.revived.night.off")
-        return .result()
-    }
-}
-
 // MARK: Desktop widget
-
-struct ApplyPresetFromWidgetIntent: AppIntent {
-    static let title: LocalizedStringResource = "Apply BassJump Preset"
-    static let isDiscoverable = false
-    @Parameter(title: "Preset") var index: Int
-
-    init() {}
-    init(index: Int) { self.index = index }
-
-    func perform() async throws -> some IntentResult {
-        Shared.post("local.bassjump.revived.preset.\(index)")
-        return .result()
-    }
-}
 
 struct WidgetState: TimelineEntry {
     let date = Date()
@@ -170,11 +131,11 @@ struct BassJumpWidgetView: View {
 
     private var toggles: some View {
         HStack(spacing: 8) {
-            Toggle(isOn: entry.enabled, intent: SetPowerFromControlIntent.with(!entry.enabled)) {
+            Toggle(isOn: entry.enabled, intent: SetPowerFromControlIntent(!entry.enabled)) {
                 Image(systemName: "power")
             }
             .toggleStyle(.button).tint(.blue)
-            Toggle(isOn: entry.night, intent: SetNightFromControlIntent.with(!entry.night)) {
+            Toggle(isOn: entry.night, intent: SetNightFromControlIntent(!entry.night)) {
                 Image(systemName: entry.night ? "moon.fill" : "moon")
             }
             .toggleStyle(.button).tint(.indigo)
@@ -215,9 +176,3 @@ struct BassJumpWidgetView: View {
     }
 }
 
-extension SetPowerFromControlIntent {
-    static func with(_ value: Bool) -> Self { var i = Self(); i.value = value; return i }
-}
-extension SetNightFromControlIntent {
-    static func with(_ value: Bool) -> Self { var i = Self(); i.value = value; return i }
-}

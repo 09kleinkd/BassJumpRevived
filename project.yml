@@ -26,6 +26,7 @@ targets:
     platform: macOS
     sources:
       - path: Sources/BassJumpRevived
+      - path: Shared
       - path: Resources/AppIcon.icon
       - path: Resources/Localizable.xcstrings
       - path: Resources/InfoPlist.xcstrings
@@ -48,6 +49,7 @@ targets:
     sources:
       - path: Extensions/BassJumpControls
         excludes: ["Info.plist", "*.entitlements"]
+      - path: Shared
     settings:
       base:
         PRODUCT_NAME: BassJumpControls

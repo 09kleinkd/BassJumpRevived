@@ -197,6 +197,9 @@ final class CrossoverDSP {
     var highPassMain = false
     /// Positive delays the main speakers, negative delays the sub (milliseconds).
     var alignmentMs: Double = 0
+    /// Speaker level trim for time-aligned mode (dB). Studio Displays play ~10 dB quieter when
+    /// fed directly than through macOS's normal path, so they default to +9.6 dB.
+    var speakerTrimDB: Double = 0
     /// Flip the sub's polarity (can tighten bass depending on placement).
     var invertSub = false
     /// Sub EQ: two peaking bands (0 dB = off).
@@ -330,6 +333,7 @@ final class CrossoverDSP {
         // alignment setting offsets them.
         let mainDelay = alignmentMs > 0 ? delayFrames : 0
         let eqOn = speakerEQActive, preamp = speakerPreamp
+        let trim = Float(pow(10, min(max(speakerTrimDB, -24), 18) / 20))
         let subDelay = alignmentMs < 0 ? delayFrames : 0
         let useEQ1 = eq1DB != 0, useEQ2 = eq2DB != 0
 
@@ -364,7 +368,7 @@ final class CrossoverDSP {
 
             // Main speakers
             if let mainL, let mainR {
-                var ml = l, mr = r
+                var ml = l * trim, mr = r * trim
                 if eqOn {
                     for b in 0..<10 { ml = speakerL[b].process(ml); mr = speakerR[b].process(mr) }
                     ml *= preamp; mr *= preamp

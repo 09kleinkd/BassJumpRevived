@@ -200,7 +200,7 @@ struct MenuView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     SwitchRow(icon: "metronome", title: "Time-aligned mode", isOn: $c.alignedMode)
-                    Text("Plays your speakers through BassJump too, so both stay in sync. Best with MacBook speakers (on by default there); keep it off for displays like the Studio Display.")
+                    Text("Plays your speakers through BassJump too, so both stay in sync. On by default for MacBook speakers. With a Studio Display, Speaker level starts at +10 dB to match normal playback.")
                         .font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 26)
@@ -221,6 +221,11 @@ struct MenuView: View {
                     SwitchRow(icon: "line.3.horizontal.decrease", title: "Send bass only to the sub", isOn: $c.highPassMain)
                     ValueSlider(icon: "clock.arrow.2.circlepath", title: "Alignment", value: $c.alignmentMs,
                                 range: -30...30, step: 0.5, format: alignmentText)
+                    ValueSlider(icon: "speaker.plus", title: "Speaker level", value: $c.speakerTrimDB,
+                                range: -12...12, step: 0.5) { v in
+                        v == 0 ? "0 dB" : (v > 0 ? "+" : "−") + abs(v).formatted(.number.precision(.fractionLength(1))) + " dB"
+                    }
+                    .help("Fine-tune the speakers' loudness in time-aligned mode to match normal playback")
                 }
             }
         }

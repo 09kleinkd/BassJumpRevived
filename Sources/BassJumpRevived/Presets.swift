@@ -63,13 +63,17 @@ struct OutputProfile: Codable, Equatable {
     /// Speaker EQ (time-aligned mode): 10 octave-band gains in dB, 31 Hz – 16 kHz.
     var speakerEQEnabled = true
     var speakerEQ = [Double](repeating: 0, count: 10)
+    /// Speaker level trim for time-aligned mode (dB); nil = the default for this kind of speaker.
+    var speakerTrimDB: Double?
 
     init(aligned: Bool = false, crossover: Double = 150, level: Double = 0.6,
          highPassMain: Bool = false, alignmentMs: Double = 0, invertSub: Bool = false,
+         speakerTrimDB: Double? = nil,
          eqEnabled: Bool = true, eq1Hz: Double = 60, eq1DB: Double = 0, eq2Hz: Double = 100, eq2DB: Double = 0,
          speakerEQEnabled: Bool = true, speakerEQ: [Double] = [Double](repeating: 0, count: 10)) {
         self.aligned = aligned; self.crossover = crossover; self.level = level
         self.highPassMain = highPassMain; self.alignmentMs = alignmentMs; self.invertSub = invertSub
+        self.speakerTrimDB = speakerTrimDB
         self.eqEnabled = eqEnabled; self.eq1Hz = eq1Hz; self.eq1DB = eq1DB; self.eq2Hz = eq2Hz; self.eq2DB = eq2DB
         self.speakerEQEnabled = speakerEQEnabled; self.speakerEQ = speakerEQ
     }
@@ -98,6 +102,14 @@ struct OutputProfile: Codable, Equatable {
         speakerEQEnabled = try c.decodeIfPresent(Bool.self, forKey: .speakerEQEnabled) ?? true
         let bands = try c.decodeIfPresent([Double].self, forKey: .speakerEQ) ?? []
         speakerEQ = bands.count == 10 ? bands : [Double](repeating: 0, count: 10)
+        speakerTrimDB = try c.decodeIfPresent(Double.self, forKey: .speakerTrimDB)
+    }
+
+    /// Default speaker trim for time-aligned mode. Apple Studio Displays play ~10 dB quieter when
+    /// fed directly than through macOS's own stereo path: measured 9.6 dB (Oct 2026, mic) and
+    /// matched by ear at +10 dB (Nov 2026). Everything else starts at 0 dB.
+    static func defaultSpeakerTrim(for output: AudioDeviceInfo) -> Double {
+        output.name.localizedCaseInsensitiveContains("Studio Display") && output.outputChannels >= 6 ? 10 : 0
     }
 }
 

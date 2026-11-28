@@ -3226,34 +3226,6 @@
         }
       }
     },
-    "Plays your speakers through BassJump too, so both stay in sync. Best with MacBook speakers (on by default there); keep it off for displays like the Studio Display.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spielt auch deine Lautsprecher über BassJump ab, damit beide synchron bleiben. Ideal für MacBook-Lautsprecher (dort standardmäßig an); bei Displays wie dem Studio Display aus lassen."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "También reproduce tus altavoces a través de BassJump para que vayan sincronizados. Ideal con los altavoces del MacBook (activado por defecto); déjalo desactivado en pantallas como el Studio Display."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fait aussi passer vos haut-parleurs par BassJump pour qu'ils restent synchronisés. Idéal avec les haut-parleurs du MacBook (activé par défaut) ; laissez-le désactivé pour des écrans comme le Studio Display."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スピーカーの音もBassJump経由で再生し、両方を同期させます。MacBookのスピーカーに最適（既定でオン）。Studio Displayなどのディスプレイではオフにしてください。"
-          }
-        }
-      }
-    },
     "Plug it back in to bring the bass back.": {
       "localizations": {
         "de": {
@@ -5591,6 +5563,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "サブ +%@ ms"
+          }
+        }
+      }
+    },
+    "Speaker level": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivel de altavoces"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niveau des haut-parleurs"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lautsprecherpegel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スピーカーレベル"
+          }
+        }
+      }
+    },
+    "Fine-tune the speakers' loudness in time-aligned mode to match normal playback": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajusta el volumen de los altavoces en modo sincronizado para igualar la reproducción normal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustez le volume des haut-parleurs en mode synchronisé pour égaler la lecture normale"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feinabstimmung der Lautsprecherlautstärke im zeitsynchronen Modus passend zur normalen Wiedergabe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイムアライメントモードでのスピーカー音量を通常再生に合わせて微調整します"
+          }
+        }
+      }
+    },
+    "Plays your speakers through BassJump too, so both stay in sync. On by default for MacBook speakers. With a Studio Display, Speaker level starts at +10 dB to match normal playback.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También reproduce tus altavoces a través de BassJump para que vayan sincronizados. Activado por defecto en los altavoces del MacBook. Con un Studio Display, el nivel de altavoces empieza en +10 dB para igualar la reproducción normal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fait aussi passer vos haut-parleurs par BassJump pour qu'ils restent synchronisés. Activé par défaut pour les haut-parleurs du MacBook. Avec un Studio Display, le niveau des haut-parleurs démarre à +10 dB pour égaler la lecture normale."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielt auch deine Lautsprecher über BassJump ab, damit beide synchron bleiben. Für MacBook-Lautsprecher standardmäßig an. Bei einem Studio Display startet der Lautsprecherpegel bei +10 dB, passend zur normalen Wiedergabe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スピーカーの音もBassJump経由で再生し、両方を同期させます。MacBookのスピーカーでは既定でオン。Studio Displayでは通常再生に合わせてスピーカーレベルが+10 dBから始まります。"
           }
         }
       }

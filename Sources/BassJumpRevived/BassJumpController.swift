@@ -63,6 +63,7 @@ final class BassJumpController: ObservableObject {
     @Published var alignedMode: Bool { didSet { profileChanged(applyOnly: false) } }
     @Published var highPassMain: Bool { didSet { profileChanged(applyOnly: true) } }
     @Published var alignmentMs: Double { didSet { profileChanged(applyOnly: true) } }
+    @Published var speakerTrimDB: Double = 0 { didSet { profileChanged(applyOnly: true) } }
     @Published var invertSub: Bool { didSet { profileChanged(applyOnly: true); updatePresetName() } }
     @Published var eqEnabled: Bool { didSet { profileChanged(applyOnly: true); updatePresetName() } }
     @Published var eq1Hz: Double { didSet { profileChanged(applyOnly: true); updatePresetName() } }
@@ -465,6 +466,7 @@ final class BassJumpController: ObservableObject {
     private var currentProfile: OutputProfile {
         OutputProfile(aligned: alignedMode, crossover: crossover, level: level,
                       highPassMain: highPassMain, alignmentMs: alignmentMs, invertSub: invertSub,
+                      speakerTrimDB: speakerTrimDB,
                       eqEnabled: eqEnabled, eq1Hz: eq1Hz, eq1DB: eq1DB, eq2Hz: eq2Hz, eq2DB: eq2DB,
                       speakerEQEnabled: speakerEQEnabled, speakerEQ: speakerEQ)
     }
@@ -496,7 +498,7 @@ final class BassJumpController: ObservableObject {
             // this kind of speaker, and start with a flat EQ (EQ cuts are room/speaker-specific).
             var fresh = currentProfile
             fresh.aligned = OutputProfile.suggestsAlignedMode(for: output)
-            fresh.highPassMain = false; fresh.alignmentMs = 0
+            fresh.highPassMain = false; fresh.alignmentMs = 0; fresh.speakerTrimDB = nil
             fresh.eq1DB = 0; fresh.eq2DB = 0
             fresh.speakerEQ = [Double](repeating: 0, count: 10)
             p = fresh
@@ -507,6 +509,7 @@ final class BassJumpController: ObservableObject {
         loadingProfile = true
         crossover = p.crossover; level = p.level; alignedMode = p.aligned
         highPassMain = p.highPassMain; alignmentMs = p.alignmentMs; invertSub = p.invertSub
+        speakerTrimDB = p.speakerTrimDB ?? OutputProfile.defaultSpeakerTrim(for: output)
         eqEnabled = p.eqEnabled; eq1Hz = p.eq1Hz; eq1DB = p.eq1DB; eq2Hz = p.eq2Hz; eq2DB = p.eq2DB
         speakerEQEnabled = p.speakerEQEnabled; speakerEQ = p.speakerEQ
         loadingProfile = false
@@ -701,6 +704,7 @@ final class BassJumpController: ObservableObject {
         dsp.subGain = gain
         dsp.highPassMain = highPassMain
         dsp.alignmentMs = alignmentMs
+        dsp.speakerTrimDB = speakerTrimDB
         dsp.invertSub = invertSub
     }
 

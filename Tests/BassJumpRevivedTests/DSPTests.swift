@@ -292,6 +292,19 @@ final class SpeakerEQTests: XCTestCase {
         XCTAssertEqual(l.firstIndex { abs($0) > 0.4 }, 100 + latency)
     }
 
+    func testSpeakerTrimRaisesTheSpeakerPath() {
+        let dsp = CrossoverDSP(); dsp.sampleRate = rate; dsp.speakerTrimDB = 6
+        XCTAssertEqual(mainLevel(dsp, freq: 1_000), 6, accuracy: 0.2)   // 0.25 → 0.5, under the ceiling
+    }
+
+    func testStudioDisplayDefaultsToPlus10() {
+        func dev(_ name: String, _ ch: Int) -> AudioDeviceInfo {
+            AudioDeviceInfo(id: 1, uid: "x", name: name, modelUID: "", transport: kAudioDeviceTransportTypeUSB, outputChannels: ch)
+        }
+        XCTAssertEqual(OutputProfile.defaultSpeakerTrim(for: dev("Studio Display XDR Speakers", 8)), 10)
+        XCTAssertEqual(OutputProfile.defaultSpeakerTrim(for: dev("MacBook Pro Speakers", 2)), 0)
+    }
+
     func testPresetMatching() {
         XCTAssertEqual(SpeakerEQPreset.matching([Double](repeating: 0, count: 10))?.name, "Flat")
         XCTAssertNil(SpeakerEQPreset.matching([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]))

@@ -17,7 +17,7 @@ struct SpeakerEQView: View {
                 Spacer()
                 Menu(presetTitle) {
                     ForEach(SpeakerEQPreset.all) { p in
-                        Button(p.name) { c.speakerEQ = p.gains }
+                        Button(LocalizedStringKey(p.name)) { c.speakerEQ = p.gains }
                     }
                 }
                 .fixedSize()
@@ -72,7 +72,9 @@ struct SpeakerEQView: View {
         .frame(width: 560)
     }
 
-    private var presetTitle: String { SpeakerEQPreset.matching(c.speakerEQ)?.name ?? "Custom" }
+    private var presetTitle: String {
+        SpeakerEQPreset.matching(c.speakerEQ).map { String(localized: String.LocalizationValue($0.name)) } ?? String(localized: "Custom")
+    }
 
     private func binding(_ i: Int) -> Binding<Double> {
         Binding(get: { c.speakerEQ[i] }, set: { v in

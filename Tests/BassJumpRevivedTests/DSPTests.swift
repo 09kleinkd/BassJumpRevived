@@ -314,3 +314,28 @@ final class NightScheduleTests: XCTestCase {
         XCTAssertFalse(BassJumpController.inWindow(9 * 60, start: 9 * 60, end: 9 * 60))
     }
 }
+
+final class PresetAndRuleTests: XCTestCase {
+    func testOldCustomPresetsStillDecode() throws {
+        let old = #"[{"name":"Movie","crossover":120,"level":1.1,"isCustom":true}]"#.data(using: .utf8)!
+        let p = try JSONDecoder().decode([BassPreset].self, from: old)[0]
+        XCTAssertEqual(p.name, "Movie")
+        XCTAssertNil(p.subEQ); XCTAssertNil(p.speakerEQ); XCTAssertNil(p.nightMode)
+    }
+
+    func testFullPresetRoundTripsAndSummarises() throws {
+        let p = BassPreset(name: "Late", crossover: 150, level: 0.5, isCustom: true, invertSub: true, nightMode: true,
+                           subEQ: .init(enabled: true, hz1: 63, db1: -4, hz2: 100, db2: 0),
+                           speakerEQEnabled: true, speakerEQ: [0, 0, 0, 0, 0, 2, 0, 0, 0, 0])
+        let back = try JSONDecoder().decode(BassPreset.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(back, p)
+        XCTAssertEqual(p.summary, "150 Hz · 50% · sub EQ · speaker EQ · night")
+    }
+
+    func testAppRuleMatchesHelpers() {
+        let rule = AppSoundRule(bundleID: "com.apple.Music", appName: "Music", presetName: "Rock", nightMode: nil)
+        XCTAssertTrue(rule.matches("com.apple.Music"))
+        XCTAssertTrue(rule.matches("com.apple.Music.helper"))
+        XCTAssertFalse(rule.matches("com.apple.MusicRecognition"))
+    }
+}

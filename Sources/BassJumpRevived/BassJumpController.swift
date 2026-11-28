@@ -18,12 +18,12 @@ final class BassJumpController: ObservableObject {
 
         var text: String {
             switch self {
-            case .off: return "Off"
-            case .playing(let sub, nil): return "Playing through \(sub)"
-            case .playing(let sub, let main?): return "Time-aligned: \(main) + \(sub)"
-            case .noDevice: return "BassJump not connected"
-            case .notSpeakers: return "Paused — sound is going to headphones or a wireless device"
-            case .bassJumpIsOutput: return "Paused — BassJump Core is selected as your sound output. Pick your speakers in Sound settings."
+            case .off: return String(localized: "Off")
+            case .playing(let sub, nil): return String(localized: "Playing through \(sub)")
+            case .playing(let sub, let main?): return String(localized: "Time-aligned: \(main) + \(sub)")
+            case .noDevice: return String(localized: "BassJump not connected")
+            case .notSpeakers: return String(localized: "Paused — sound is going to headphones or a wireless device")
+            case .bassJumpIsOutput: return String(localized: "Paused — BassJump Core is selected as your sound output. Pick your speakers in Sound settings.")
             case .error(let msg): return msg
             }
         }
@@ -50,6 +50,10 @@ final class BassJumpController: ObservableObject {
     @Published var nightScheduleEnabled: Bool { didSet { saveGlobal(); evaluateNightSchedule(force: true) } }
     @Published var nightStart: Int { didSet { saveGlobal(); evaluateNightSchedule(force: true) } }
     @Published var nightEnd: Int { didSet { saveGlobal(); evaluateNightSchedule(force: true) } }
+    /// Per-app sound: when one of these apps is playing, its preset / night mode is applied.
+    @Published var appRules: [AppSoundRule] { didSet { defaults.encode(appRules, forKey: "appRules"); evaluateAppRules(force: true) } }
+    /// App whose rule is in effect right now (shown in the menu).
+    @Published private(set) var activeRuleAppName: String?
     /// Quieter bass with peaks held well down, for late at night.
     @Published var nightMode: Bool { didSet { saveGlobal(); applyParameters(); ControlBridge.stateChanged() } }
 
@@ -59,17 +63,24 @@ final class BassJumpController: ObservableObject {
     @Published var alignedMode: Bool { didSet { profileChanged(applyOnly: false) } }
     @Published var highPassMain: Bool { didSet { profileChanged(applyOnly: true) } }
     @Published var alignmentMs: Double { didSet { profileChanged(applyOnly: true) } }
-    @Published var invertSub: Bool { didSet { profileChanged(applyOnly: true) } }
-    @Published var eqEnabled: Bool { didSet { profileChanged(applyOnly: true) } }
-    @Published var eq1Hz: Double { didSet { profileChanged(applyOnly: true) } }
-    @Published var eq1DB: Double { didSet { profileChanged(applyOnly: true) } }
-    @Published var eq2Hz: Double { didSet { profileChanged(applyOnly: true) } }
-    @Published var eq2DB: Double { didSet { profileChanged(applyOnly: true) } }
-    @Published var speakerEQEnabled: Bool { didSet { profileChanged(applyOnly: true) } }
-    @Published var speakerEQ: [Double] { didSet { profileChanged(applyOnly: true) } }
+    @Published var invertSub: Bool { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var eqEnabled: Bool { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var eq1Hz: Double { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var eq1DB: Double { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var eq2Hz: Double { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var eq2DB: Double { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var speakerEQEnabled: Bool { didSet { profileChanged(applyOnly: true); updatePresetName() } }
+    @Published var speakerEQ: [Double] { didSet { profileChanged(applyOnly: true); updatePresetName() } }
 
     // MARK: State
-    @Published private(set) var status: Status = .off
+    @Published private(set) var status: Status = .off {
+        didSet {
+            guard status != oldValue else { return }
+            defaults.set(status.text, forKey: "statusText")
+            defaults.set(status.isPlaying, forKey: "statusPlaying")
+            ControlBridge.stateChanged()
+        }
+    }
     @Published private(set) var presetName = "Custom"
     @Published private(set) var customPresets: [BassPreset] = []
     @Published private(set) var outputDevices: [AudioDeviceInfo] = []
@@ -156,6 +167,7 @@ final class BassJumpController: ObservableObject {
         profiles = defaults.decoded([String: OutputProfile].self, forKey: "profiles") ?? [:]
         customPresets = defaults.decoded([BassPreset].self, forKey: "customPresets") ?? []
         shortcut = defaults.decoded(Shortcut.self, forKey: "shortcut") ?? .standard
+        appRules = defaults.decoded([AppSoundRule].self, forKey: "appRules") ?? []
         updatePresetName()
 
         let system = AudioObjectID(kAudioObjectSystemObject)
@@ -189,9 +201,77 @@ final class BassJumpController: ObservableObject {
         }
         updateHotKey()
         Self.shared = self
-        ControlBridge.listen { [weak self] on in self?.enabled = on }
+        ControlBridge.listen { [weak self] request in
+            guard let self else { return }
+            switch request {
+            case .power(let on): self.enabled = on
+            case .night(let on): self.nightMode = on
+            case .preset(let i): if BassPreset.builtIn.indices.contains(i) { self.apply(BassPreset.builtIn[i]) }
+            }
+        }
         evaluateNightSchedule()
         reconcile()
+    }
+
+    // MARK: Per-app sound
+
+    private var activeRule: AppSoundRule?
+    private var soundBeforeRule: BassPreset?     // what to go back to
+    private var soundAfterRule: BassPreset?      // what the rule set; if the user changes it, keep theirs
+    private var ruleAppQuietSince: Date?
+
+    /// The whole current sound as an (unnamed) preset.
+    private func snapshot() -> BassPreset {
+        BassPreset(name: "", crossover: crossover, level: level, isCustom: true,
+                   invertSub: invertSub, nightMode: nightMode,
+                   subEQ: .init(enabled: eqEnabled, hz1: eq1Hz, db1: eq1DB, hz2: eq2Hz, db2: eq2DB),
+                   speakerEQEnabled: speakerEQEnabled, speakerEQ: speakerEQ)
+    }
+
+    private func evaluateAppRules(force: Bool = false) {
+        let playing = AudioSystem.audioProcesses().filter(\.isPlaying).map(\.bundleID)
+        if let rule = activeRule {
+            let stillHere = appRules.first { $0.bundleID == rule.bundleID }
+            if let stillHere, playing.contains(where: stillHere.matches) {
+                ruleAppQuietSince = nil
+                if force && stillHere != rule { activeRule = nil; restoreAfterRule(); evaluateAppRules() }
+                return
+            }
+            // Gaps between songs are short; wait a few seconds before switching back.
+            if stillHere != nil && !force {
+                if ruleAppQuietSince == nil { ruleAppQuietSince = Date(); return }
+                if Date().timeIntervalSince(ruleAppQuietSince!) < 6 { return }
+            }
+            activeRule = nil
+            restoreAfterRule()
+        }
+        guard let rule = appRules.first(where: { r in playing.contains(where: r.matches) }) else { return }
+        let before = snapshot()
+        if let name = rule.presetName, let p = allPresets.first(where: { $0.name == name }) { apply(p) }
+        if let night = rule.nightMode { nightMode = night }
+        activeRule = rule
+        soundBeforeRule = before
+        soundAfterRule = snapshot()
+        ruleAppQuietSince = nil
+        activeRuleAppName = rule.appName
+        log.info("\(rule.appName, privacy: .public) is playing — applied its sound")
+    }
+
+    private func restoreAfterRule() {
+        defer { soundBeforeRule = nil; soundAfterRule = nil; activeRuleAppName = nil; ruleAppQuietSince = nil }
+        guard let before = soundBeforeRule else { return }
+        if let after = soundAfterRule, snapshot() != after {
+            log.info("Sound was changed while an app rule was active — keeping the change")
+            return
+        }
+        apply(before)
+        if let night = before.nightMode { nightMode = night }
+        log.info("App rule ended — restored the previous sound")
+    }
+
+    func addAppRule(bundleID: String, name: String) {
+        guard !appRules.contains(where: { $0.bundleID == bundleID }) else { return }
+        appRules.append(AppSoundRule(bundleID: bundleID, appName: name, presetName: presetName == "Custom" ? nil : presetName, nightMode: nil))
     }
 
     // MARK: Night schedule
@@ -306,6 +386,7 @@ final class BassJumpController: ObservableObject {
             }
         }
         if ticks % 200 == 0 { evaluateNightSchedule() }   // every 10 s
+        if ticks % 40 == 20 && !appRules.isEmpty { evaluateAppRules() }   // every 2 s
         if ticks % 100 == 0 {
             if running && debugLogging {
                 log.notice("Last 5 s — tap in: \(self.maxInput, privacy: .public), sub out: \(self.maxPeak, privacy: .public), gain \(self.engine.dsp.subGain, privacy: .public)")
@@ -333,13 +414,23 @@ final class BassJumpController: ObservableObject {
     func apply(_ preset: BassPreset) {
         crossover = preset.crossover
         level = preset.level
+        if let v = preset.invertSub { invertSub = v }
+        if let v = preset.nightMode { nightMode = v }
+        if let e = preset.subEQ { eqEnabled = e.enabled; eq1Hz = e.hz1; eq1DB = e.db1; eq2Hz = e.hz2; eq2DB = e.db2 }
+        if let v = preset.speakerEQEnabled { speakerEQEnabled = v }
+        if let g = preset.speakerEQ, g.count == 10 { speakerEQ = g }
+        updatePresetName()
     }
 
     func saveCustomPreset(named rawName: String) {
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !BassPreset.builtIn.contains(where: { $0.name == name }) else { return }
         customPresets.removeAll { $0.name == name }
-        customPresets.append(BassPreset(name: name, crossover: crossover, level: level, isCustom: true))
+        customPresets.append(BassPreset(
+            name: name, crossover: crossover, level: level, isCustom: true,
+            invertSub: invertSub, nightMode: nightMode,
+            subEQ: .init(enabled: eqEnabled, hz1: eq1Hz, db1: eq1DB, hz2: eq2Hz, db2: eq2DB),
+            speakerEQEnabled: speakerEQEnabled, speakerEQ: speakerEQ))
         defaults.encode(customPresets, forKey: "customPresets")
         updatePresetName()
     }
@@ -350,8 +441,23 @@ final class BassJumpController: ObservableObject {
         updatePresetName()
     }
 
+    /// A preset matches when everything it stores equals the current sound.
+    private func matchesCurrent(_ p: BassPreset) -> Bool {
+        guard abs(p.crossover - crossover) < 0.5, abs(p.level - level) < 0.005 else { return false }
+        if let v = p.invertSub, v != invertSub { return false }
+        if let e = p.subEQ, e != BassPreset.SubEQ(enabled: eqEnabled, hz1: eq1Hz, db1: eq1DB, hz2: eq2Hz, db2: eq2DB) { return false }
+        if let g = p.speakerEQ, g != speakerEQ { return false }
+        if let v = p.speakerEQEnabled, v != speakerEQEnabled { return false }
+        return true
+    }
+
     private func updatePresetName() {
-        presetName = allPresets.first { abs($0.crossover - crossover) < 0.5 && abs($0.level - level) < 0.005 }?.name ?? "Custom"
+        let name = allPresets.first(where: matchesCurrent)?.name ?? "Custom"
+        if name != presetName || defaults.string(forKey: "presetName") != name {
+            presetName = name
+            defaults.set(name, forKey: "presetName")
+            ControlBridge.stateChanged()
+        }
     }
 
     // MARK: Per-output profiles
@@ -461,7 +567,7 @@ final class BassJumpController: ObservableObject {
                 do {
                     try engine.start(config)
                 } catch {
-                    status = .error("Couldn't start: \(error)")
+                    status = .error(String(localized: "Couldn't start: \(error.localizedDescription)"))
                     watchDeviceHealth(sub: nil, main: nil)
                     return
                 }
@@ -493,8 +599,8 @@ final class BassJumpController: ObservableObject {
         guard switched else { return false }
         log.notice("BassJump was chosen as the sound output — switched back to \(target.name, privacy: .public)")
         if isBJ(out) {
-            notify(title: "Sound switched back to \(target.name)",
-                   body: "BassJump plays the bass automatically, so it doesn't need to be the output. You can turn this off in Settings → Speakers.")
+            notify(title: String(localized: "Sound switched back to \(target.name)"),
+                   body: String(localized: "BassJump plays the bass automatically, so it doesn't need to be the output. You can turn this off in Settings → Speakers."))
         }
         return true
     }
@@ -669,8 +775,9 @@ final class BassJumpController: ObservableObject {
     private func notifyConnectionChange(present: Bool, name: String?) {
         defer { lastSubPresent = present }
         guard let last = lastSubPresent, last != present, notifyOnConnect else { return }
-        let title = present ? "BassJump connected" : "BassJump disconnected"
-        let body = present ? "Bass is playing through \(name ?? "your BassJump")." : "Plug it back in to bring the bass back."
+        let title = present ? String(localized: "BassJump connected") : String(localized: "BassJump disconnected")
+        let body = present ? String(localized: "Bass is playing through \(name ?? String(localized: "your BassJump")).")
+                           : String(localized: "Plug it back in to bring the bass back.")
         notify(title: title, body: body)
     }
 

@@ -1,0 +1,96 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "CFBundleDisplayName": {
+      "comment": "Bundle display name",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "BassJump"
+          }
+        }
+      }
+    },
+    "CFBundleName": {
+      "comment": "Bundle name",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "BassJump"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "comment": "Privacy - Microphone Usage Description",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BassJump hört während der Kalibrierung über das Mikrofon, um zu messen, wie Lautsprecher und Subwoofer in deinem Raum klingen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "BassJump listens through your microphone during calibration to measure how your speakers and subwoofer sound in your room."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BassJump escucha con el micrófono durante la calibración para medir cómo suenan tus altavoces y el subwoofer en tu sala."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant le calibrage, BassJump écoute avec le micro pour mesurer le rendu de vos haut-parleurs et du caisson dans votre pièce."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャリブレーション中、BassJumpはマイクで聞き取り、部屋でのスピーカーとサブウーファーの鳴り方を測定します。"
+          }
+        }
+      }
+    },
+    "NSAudioCaptureUsageDescription": {
+      "comment": "Privacy - Audio Capture Usage Description",
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BassJump escucha la salida de sonido de tu Mac para enviar los graves a tu subwoofer BassJump."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BassJump écoute la sortie audio de votre Mac pour envoyer les basses à votre caisson BassJump."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BassJump hört die Tonausgabe deines Mac ab, um den Bass an deinen BassJump-Subwoofer zu senden."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BassJumpはMacのサウンド出力を聞き取り、低音をBassJumpサブウーファーに送ります。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.3"
+}

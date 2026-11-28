@@ -3,31 +3,49 @@ import Foundation
 import WidgetKit
 #endif
 
-/// Link between the app and its Control Center control (a sandboxed widget extension).
-/// The control reads the app's `enabled` preference (read-only exception) and asks the app to
-/// change it with Darwin notifications; the app reloads the control when the state changes.
+/// Link between the app and its Control Center controls / desktop widget (a sandboxed
+/// extension). The extension reads the app's preferences (read-only exception) and asks the
+/// app to change things with Darwin notifications; the app reloads them when state changes.
 enum ControlBridge {
-    static let controlKind = "local.bassjump.revived.power"
-    static let turnOn = "local.bassjump.revived.control.on"
-    static let turnOff = "local.bassjump.revived.control.off"
+    enum Request { case power(Bool), night(Bool), preset(Int) }
 
-    private static var handler: ((Bool) -> Void)?
+    static let powerKind = "local.bassjump.revived.power"
+    static let nightKind = "local.bassjump.revived.night"
+    static let widgetKind = "local.bassjump.revived.widget"
 
-    static func listen(_ onRequest: @escaping (Bool) -> Void) {
+    private static let names: [String: Request] = {
+        var n: [String: Request] = [
+            "local.bassjump.revived.control.on": .power(true),
+            "local.bassjump.revived.control.off": .power(false),
+            "local.bassjump.revived.night.on": .night(true),
+            "local.bassjump.revived.night.off": .night(false),
+        ]
+        for i in 0..<5 { n["local.bassjump.revived.preset.\(i)"] = .preset(i) }
+        return n
+    }()
+
+    private static var handler: ((Request) -> Void)?
+
+    static func listen(_ onRequest: @escaping (Request) -> Void) {
         handler = onRequest
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for name in [turnOn, turnOff] {
+        for name in names.keys {
             CFNotificationCenterAddObserver(center, nil, { _, _, name, _, _ in
-                let on = (name?.rawValue as String?) == ControlBridge.turnOn
-                DispatchQueue.main.async { ControlBridge.handler?(on) }
+                guard let key = name?.rawValue as String?, let request = ControlBridge.names[key] else { return }
+                DispatchQueue.main.async { ControlBridge.handler?(request) }
             }, name as CFString, nil, .deliverImmediately)
         }
     }
 
+    /// Call after anything the controls or widget show has changed (and been saved).
     static func stateChanged() {
         #if canImport(WidgetKit)
-        if #available(macOS 26.0, *) {
-            ControlCenter.shared.reloadControls(ofKind: controlKind)
+        DispatchQueue.main.async {
+            if #available(macOS 26.0, *) {
+                ControlCenter.shared.reloadControls(ofKind: powerKind)
+                ControlCenter.shared.reloadControls(ofKind: nightKind)
+            }
+            WidgetCenter.shared.reloadTimelines(ofKind: widgetKind)
         }
         #endif
     }

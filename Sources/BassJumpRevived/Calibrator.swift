@@ -1,4 +1,6 @@
 import AVFoundation
+import AudioToolbox
+import CoreAudio
 import Foundation
 import os
 
@@ -38,6 +40,18 @@ final class Calibrator: ObservableObject {
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var inputName = ""
+    /// Microphones to choose from (an iPhone nearby shows up as a Continuity microphone).
+    @Published private(set) var inputs: [Input] = []
+    /// UID of the microphone to measure with; remembered between runs.
+    @Published var inputUID: String = UserDefaults.standard.string(forKey: "calibrationMicUID") ?? "" {
+        didSet {
+            UserDefaults.standard.set(inputUID, forKey: "calibrationMicUID")
+            inputName = inputs.first { $0.uid == inputUID }?.name ?? inputName
+        }
+    }
+    struct Input: Identifiable, Hashable { let id: AudioObjectID; let uid: String; let name: String
+        var isPhone: Bool { name.localizedCaseInsensitiveContains("iphone") }
+    }
     private weak var controller: BassJumpController?
     private var task: Task<Void, Never>?
     private var engine: AVAudioEngine?
@@ -50,7 +64,12 @@ final class Calibrator: ObservableObject {
     }
 
     func prepare() {
-        inputName = AudioSystem.defaultInputName() ?? "default microphone"
+        inputs = AudioSystem.inputDevices().map { Input(id: $0.id, uid: $0.uid, name: $0.name) }
+        if !inputs.contains(where: { $0.uid == inputUID }) {
+            let def = AudioSystem.defaultInputDevice()
+            inputUID = inputs.first { $0.id == def }?.uid ?? inputs.first?.uid ?? ""
+        }
+        inputName = inputs.first { $0.uid == inputUID }?.name ?? AudioSystem.defaultInputName() ?? "default microphone"
         phase = .ready
     }
 
@@ -76,11 +95,11 @@ final class Calibrator: ObservableObject {
     private func run() async {
         guard let controller else { return }
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
-            phase = .failed("BassJump needs microphone access to calibrate. Allow it in Privacy & Security → Microphone.")
+            phase = .failed(String(localized: "BassJump needs microphone access to calibrate. Allow it in Privacy & Security → Microphone."))
             return
         }
         guard controller.status.isPlaying else {
-            phase = .failed("Turn BassJump on and make sure it's playing through your BassJump first.")
+            phase = .failed(String(localized: "Turn BassJump on and make sure it's playing through your BassJump first."))
             return
         }
         do {
@@ -89,7 +108,7 @@ final class Calibrator: ObservableObject {
             let startVolume = AudioSystem.volume(AudioSystem.defaultOutputDevice()) ?? 0.5
 
             // 1. Speakers alone.
-            phase = .running(step: "Measuring your speakers…", progress: 0.1)
+            phase = .running(step: String(localized: "Measuring your speakers…"), progress: 0.1)
             controller.setCalibrationOverride(gain: 0, invert: false, crossover: nil)
             let speakers = try await measure()
 
@@ -103,10 +122,10 @@ final class Calibrator: ObservableObject {
 
             // 2. Sub on, normal and flipped polarity, at a reference gain.
             let refGain: Float = 1.0
-            phase = .running(step: "Measuring the sub…", progress: 0.4)
+            phase = .running(step: String(localized: "Measuring the sub…"), progress: 0.4)
             controller.setCalibrationOverride(gain: refGain, invert: false, crossover: crossover)
             let normal = try await measure()
-            phase = .running(step: "Checking phase…", progress: 0.7)
+            phase = .running(step: String(localized: "Checking phase…"), progress: 0.7)
             controller.setCalibrationOverride(gain: refGain, invert: true, crossover: crossover)
             let flipped = try await measure()
 
@@ -125,7 +144,7 @@ final class Calibrator: ObservableObject {
             var note: String?
             var gainFactor = 1.0
             if ratios.isEmpty {
-                note = "The microphone barely heard the BassJump — try placing it closer or check its volume."
+                note = String(localized: "The microphone barely heard the BassJump — try placing it closer or check its volume.")
             } else {
                 gainFactor = sqrt(ratios.sorted()[ratios.count / 2])
             }
@@ -151,7 +170,7 @@ final class Calibrator: ObservableObject {
             // Convert to the "Bass level" setting: gain = level × 2 × volume (when following volume).
             let follow = controller.followSystemVolume
             var level = effectiveGain / (2 * (follow ? Double(max(startVolume, 0.05)) : 1))
-            if level > 1.5 { note = note ?? "Your speakers out-bass the BassJump at this volume, so it's set to maximum." }
+            if level > 1.5 { note = note ?? String(localized: "Your speakers out-bass the BassJump at this volume, so it's set to maximum.") }
             level = (min(max(level, 0.1), 1.5) / 0.05).rounded() * 0.05
 
             controller.clearCalibrationOverride()
@@ -165,7 +184,7 @@ final class Calibrator: ObservableObject {
         } catch {
             controller.clearCalibrationOverride()
             cleanup()
-            phase = .failed("Calibration failed: \(error.localizedDescription)")
+            phase = .failed(String(localized: "Calibration failed: \(error.localizedDescription)"))
         }
     }
 
@@ -194,6 +213,13 @@ final class Calibrator: ObservableObject {
     private func startCapture() throws {
         let engine = AVAudioEngine()
         let input = engine.inputNode
+        // Record from the chosen microphone rather than the system default.
+        if let mic = inputs.first(where: { $0.uid == inputUID }), let unit = input.audioUnit {
+            var device = mic.id
+            let st = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                          &device, UInt32(MemoryLayout<AudioObjectID>.size))
+            log.info("Calibration microphone: \(mic.name, privacy: .public) (status \(st))")
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0 else { throw CocoaError(.featureUnsupported) }
         recorder.sampleRate = format.sampleRate

@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var speakerEQWindow: NSWindow?
+    private var scrollMonitor: Any?
+    private var scrollAccumulator: CGFloat = 0
+    private var flashWork: DispatchWorkItem?
     private let popover = NSPopover()
     private let controller = BassJumpController()
     private lazy var calibrator = Calibrator(controller: controller)
@@ -31,6 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePopover(_:))
+        statusItem.button?.toolTip = String(localized: "BassJump — click for controls, scroll to change bass level, ⌥-click for night mode")
+        // Scroll over the menu bar icon to change the bass level.
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, let button = self.statusItem.button, event.window === button.window else { return event }
+            self.handleScroll(event)
+            return nil
+        }
 
         let host = NSHostingController(rootView: MenuView(meter: controller.meterModel)
             .environmentObject(controller).environmentObject(calibrator).environmentObject(updater))
@@ -108,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if speakerEQWindow == nil {
             let host = NSHostingController(rootView: SpeakerEQView().environmentObject(controller))
             let window = NSWindow(contentViewController: host)
-            window.title = "Speaker EQ"
+            window.title = String(localized: "Speaker EQ")
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
@@ -124,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let view = OnboardingView { [weak self] calibrate in self?.finishOnboarding(calibrate: calibrate) }
                 .environmentObject(controller)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-            window.title = "Set Up BassJump"
+            window.title = String(localized: "Set Up BassJump")
             window.styleMask = [.titled, .closable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
@@ -150,7 +160,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: Menu bar shortcuts
+
+    private func handleScroll(_ event: NSEvent) {
+        // Trackpads send many small precise deltas; mice send whole notches.
+        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 12 : event.scrollingDeltaY
+        scrollAccumulator += event.isDirectionInvertedFromDevice ? -delta : delta
+        let steps = Int(scrollAccumulator.rounded(.towardZero))
+        guard steps != 0 else { return }
+        scrollAccumulator -= CGFloat(steps)
+        let newLevel = min(max(controller.level + Double(steps) * 0.05, 0), 1.5)
+        controller.level = (newLevel / 0.05).rounded() * 0.05
+        flash("\(Int((controller.level * 100).rounded()))%")
+    }
+
+    /// Shows a short label next to the menu bar icon, then hides it.
+    private func flash(_ text: String) {
+        guard let button = statusItem.button else { return }
+        flashWork?.cancel()
+        statusItem.length = NSStatusItem.variableLength
+        button.imagePosition = .imageLeft
+        button.title = " " + text
+        let work = DispatchWorkItem { [weak self] in
+            self?.statusItem.button?.title = ""
+            self?.statusItem.button?.imagePosition = .imageOnly
+            self?.statusItem.length = NSStatusItem.squareLength
+        }
+        flashWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+
     @objc private func togglePopover(_ sender: Any?) {
+        // ⌥-click: toggle night mode without opening the menu.
+        if sender != nil, NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+            controller.nightMode.toggle()
+            flash(controller.nightMode ? String(localized: "Night on") : String(localized: "Night off"))
+            return
+        }
         if popover.isShown {
             popover.performClose(sender)
         } else if let button = statusItem.button {

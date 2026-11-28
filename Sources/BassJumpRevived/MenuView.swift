@@ -58,7 +58,7 @@ struct MenuView: View {
                 LevelMeter(level: meter.level, active: c.status.isPlaying)
                     .overlay(alignment: .trailing) {
                         if c.limiting {
-                            Text(c.nightMode ? "Night limit" : "Limiting")
+                            Text(c.nightMode ? "Night limit" : "Limiting" as LocalizedStringKey)
                                 .font(.system(size: 9, weight: .semibold)).foregroundStyle(.orange)
                                 .offset(y: -9)
                                 .help("The limiter is holding the bass down to protect the BassJump")
@@ -91,8 +91,23 @@ struct MenuView: View {
                 Label("Calibrate", systemImage: "waveform.badge.mic").font(.subheadline.bold())
                 switch cal.phase {
                 case .ready:
-                    Text("Pause your music and keep the room quiet. BassJump will play three short bursts of noise (about 15 seconds) and listen with \(cal.inputName).")
+                    Text("Pause your music and keep the room quiet. BassJump will play three short bursts of noise (about 15 seconds) and listen with the microphone you pick.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if cal.inputs.count > 1 {
+                        Picker("Microphone", selection: $cal.inputUID) {
+                            ForEach(cal.inputs) { mic in
+                                Label(mic.name, systemImage: mic.isPhone ? "iphone" : "mic").tag(mic.uid)
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                    if cal.inputs.first(where: { $0.uid == cal.inputUID })?.isPhone == true {
+                        Text("Hold your iPhone where you usually sit, at ear height, screen up.")
+                            .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else if cal.inputs.contains(where: \.isPhone) == false {
+                        Text("Tip: an iPhone nearby can be the microphone — it measures right where you sit.")
+                            .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack {
                         Button("Start") { cal.start() }.glassCapsuleButton(prominent: true)
                         Button("Cancel") { cal.cancel() }.glassCapsuleButton()
@@ -137,7 +152,7 @@ struct MenuView: View {
         GlassCard {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    SectionHeader(title: "Sound", detail: c.profileOutputName.map { "for \($0)" })
+                    SectionHeader(title: "Sound", detail: (c.activeRuleAppName ?? c.profileOutputName).map { String(localized: "for \($0)") })
                     Spacer(minLength: 4)
                     Button { cal.prepare() } label: { Label("Calibrate", systemImage: "waveform.badge.mic") }
                         .glassCapsuleButton().controlSize(.small)
@@ -212,16 +227,16 @@ struct MenuView: View {
     }
 
     private var speakerEQSummary: String {
-        guard c.alignedMode else { return "Time-aligned only" }
-        guard c.speakerEQEnabled else { return "Off" }
-        return SpeakerEQPreset.matching(c.speakerEQ)?.name ?? "Custom"
+        guard c.alignedMode else { return String(localized: "Time-aligned only") }
+        guard c.speakerEQEnabled else { return String(localized: "Off") }
+        return SpeakerEQPreset.matching(c.speakerEQ).map { String(localized: String.LocalizationValue($0.name)) } ?? String(localized: "Custom")
     }
 
     // MARK: Sub EQ
 
     private var eqSummary: String {
         let bands = [(c.eq1Hz, c.eq1DB), (c.eq2Hz, c.eq2DB)].filter { $0.1 != 0 }
-        guard c.eqEnabled, !bands.isEmpty else { return "Flat" }
+        guard c.eqEnabled, !bands.isEmpty else { return String(localized: "Flat") }
         return bands.map { "\(eqDBText($0.1)) @ \(Int($0.0)) Hz" }.joined(separator: ", ")
     }
 
@@ -286,11 +301,13 @@ struct MenuView: View {
         return VStack(spacing: 5) {
             Menu {
                 ForEach(c.customPresets) { p in
-                    Button { c.apply(p) } label: { Label(p.name, systemImage: c.presetName == p.name ? "checkmark" : "star") }
+                    Button { c.apply(p) } label: {
+                        Label("\(p.name) — \(p.summary)", systemImage: c.presetName == p.name ? "checkmark" : "star")
+                    }
                 }
                 if !c.customPresets.isEmpty { Divider() }
                 Button { newPresetName = ""; savingPreset = true } label: {
-                    Label("Save Current Settings…", systemImage: "plus")
+                    Label("Save Current Sound…", systemImage: "plus")
                 }
                 .disabled(!unsaved)
                 if customSelected {
@@ -307,7 +324,7 @@ struct MenuView: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            Text(customSelected ? c.presetName : (unsaved ? "Custom" : "More"))
+            Text(customSelected ? c.presetName : (unsaved ? String(localized: "Custom") : String(localized: "More")))
                 .font(.caption2)
                 .foregroundStyle(customSelected || unsaved ? .primary : .secondary)
                 .lineLimit(1)
@@ -336,12 +353,13 @@ struct MenuView: View {
     private var footer: some View {
         HStack {
             Text("BassJump Revived \(version)").font(.caption2).foregroundStyle(.tertiary)
-            Spacer()
+                .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(-1)
+            Spacer(minLength: 4)
             Button { AppDelegate.shared?.showSettings() } label: { Label("Settings…", systemImage: "gearshape") }
-                .glassCapsuleButton().controlSize(.small)
+                .glassCapsuleButton().controlSize(.small).fixedSize()
                 .help("Shortcut, apps without bass, subwoofer choice, updates and diagnostics")
             Button("Quit") { NSApplication.shared.terminate(nil) }
-                .glassCapsuleButton().controlSize(.small)
+                .glassCapsuleButton().controlSize(.small).fixedSize()
         }
         .padding(.horizontal, 6)
     }
@@ -354,8 +372,9 @@ struct MenuView: View {
     }
 
     private func alignmentText(_ ms: Double) -> String {
-        if abs(ms) < 0.25 { return "in sync" }
-        return ms > 0 ? String(format: "speakers +%.1f ms", ms) : String(format: "sub +%.1f ms", -ms)
+        if abs(ms) < 0.25 { return String(localized: "in sync") }
+        let v = abs(ms).formatted(.number.precision(.fractionLength(1)))
+        return ms > 0 ? String(localized: "speakers +\(v) ms") : String(localized: "sub +\(v) ms")
     }
 }
 
@@ -437,10 +456,11 @@ private struct PresetButton: View {
             }
             .buttonStyle(.plain)
             .help(title)
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.caption2)
                 .foregroundStyle(selected ? .primary : .secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
     }
@@ -456,11 +476,11 @@ private struct RowIcon: View {
 }
 
 private struct SectionHeader: View {
-    let title: String
+    let title: LocalizedStringKey
     let detail: String?
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).textCase(.uppercase).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             if let detail {
                 Text(detail).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
             }
@@ -470,7 +490,7 @@ private struct SectionHeader: View {
 
 private struct SwitchRow: View {
     let icon: String
-    let title: String
+    let title: LocalizedStringKey
     @Binding var isOn: Bool
     var body: some View {
         HStack(spacing: 8) {
@@ -484,7 +504,7 @@ private struct SwitchRow: View {
 
 private struct ValueSlider: View {
     let icon: String
-    let title: String
+    let title: LocalizedStringKey
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double

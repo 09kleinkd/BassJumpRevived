@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     macOS: "14.2"
   createIntermediateGroups: true
+  developmentLanguage: en
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
@@ -14,9 +15,11 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "Apple Development"
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "5.3"
-    CURRENT_PROJECT_VERSION: "12"
+    MARKETING_VERSION: "5.4"
+    CURRENT_PROJECT_VERSION: "13"
     ENABLE_HARDENED_RUNTIME: NO
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 targets:
   BassJump:
     type: application
@@ -24,6 +27,8 @@ targets:
     sources:
       - path: Sources/BassJumpRevived
       - path: Resources/AppIcon.icon
+      - path: Resources/Localizable.xcstrings
+      - path: Resources/InfoPlist.xcstrings
     settings:
       base:
         PRODUCT_NAME: BassJump

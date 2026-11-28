@@ -56,9 +56,9 @@ struct OnboardingView: View {
 
     private var continueTitle: String {
         switch step {
-        case .connect where !bassJumpFound: return "Skip for Now"
-        case .permission where !c.tapVerified: return "Skip for Now"
-        default: return "Continue"
+        case .connect where !bassJumpFound: return String(localized: "Skip for Now")
+        case .permission where !c.tapVerified: return String(localized: "Skip for Now")
+        default: return String(localized: "Continue")
         }
     }
 
@@ -88,8 +88,8 @@ struct OnboardingView: View {
             Text("Plug the BassJump into a USB port on your Mac (an adapter is fine). There's nothing to install — macOS sees it as “BassJump Core”.")
                 .foregroundStyle(.secondary)
             statusRow(ok: bassJumpFound,
-                      okText: "Found \(c.outputDevices.first(where: \.looksLikeBassJump)?.name ?? "your BassJump")",
-                      waitingText: "Waiting for a BassJump…")
+                      okText: String(localized: "Found \(c.outputDevices.first(where: \.looksLikeBassJump)?.name ?? String(localized: "your BassJump"))"),
+                      waitingText: String(localized: "Waiting for a BassJump…"))
             if !bassJumpFound {
                 Text("If it doesn't show up, try another cable or port. Its power light should be on.")
                     .font(.callout).foregroundStyle(.tertiary)
@@ -104,8 +104,8 @@ struct OnboardingView: View {
             Text("To pull the bass out of your music, BassJump needs macOS's “system audio recording” permission. Audio is only filtered and sent to the sub as it plays; nothing is recorded or leaves your Mac.")
                 .foregroundStyle(.secondary)
             Text("If macOS asked, click Allow. Then play some music.")
-            statusRow(ok: c.tapVerified, okText: "BassJump is hearing your Mac",
-                      waitingText: c.status.isPlaying ? "Play some music to check…" : "Waiting for BassJump to start…")
+            statusRow(ok: c.tapVerified, okText: String(localized: "BassJump is hearing your Mac"),
+                      waitingText: c.status.isPlaying ? String(localized: "Play some music to check…") : String(localized: "Waiting for BassJump to start…"))
             if c.permissionProblem || !c.tapVerified {
                 HStack {
                     Text("No sound getting through?").font(.callout).foregroundStyle(.tertiary)
@@ -159,7 +159,7 @@ struct OnboardingView: View {
 
     // MARK: Pieces
 
-    private func header(_ title: String, symbol: String) -> some View {
+    private func header(_ title: LocalizedStringKey, symbol: String) -> some View {
         Label(title, systemImage: symbol).font(.title2.bold())
     }
 

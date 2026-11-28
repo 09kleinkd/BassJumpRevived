@@ -6,7 +6,25 @@ struct BassPreset: Identifiable, Hashable, Codable {
     let crossover: Double
     let level: Double
     var isCustom = false
+    // Custom presets (5.4+) also keep the rest of the sound. nil = leave as is (built-ins,
+    // and presets saved by older versions).
+    var invertSub: Bool?
+    var nightMode: Bool?
+    var subEQ: SubEQ?
+    var speakerEQEnabled: Bool?
+    var speakerEQ: [Double]?
     var id: String { name }
+
+    struct SubEQ: Codable, Hashable { var enabled: Bool; var hz1: Double; var db1: Double; var hz2: Double; var db2: Double }
+
+    /// Short description of what the preset sets, for menus.
+    var summary: String {
+        var parts = ["\(Int(crossover)) Hz", "\(Int((level * 100).rounded()))%"]
+        if let e = subEQ, e.enabled, e.db1 != 0 || e.db2 != 0 { parts.append("sub EQ") }
+        if let g = speakerEQ, speakerEQEnabled != false, g.contains(where: { $0 != 0 }) { parts.append("speaker EQ") }
+        if nightMode == true { parts.append("night") }
+        return parts.joined(separator: " · ")
+    }
 
     /// SF Symbol shown next to the preset in menus.
     var symbol: String {
@@ -101,6 +119,17 @@ struct SpeakerEQPreset: Identifiable, Hashable {
     static func matching(_ gains: [Double]) -> SpeakerEQPreset? {
         all.first { zip($0.gains, gains).allSatisfy { abs($0 - $1) < 0.05 } }
     }
+}
+
+/// "When this app is playing, use this sound." nil fields leave that part alone.
+struct AppSoundRule: Codable, Identifiable, Hashable {
+    var bundleID: String
+    var appName: String
+    var presetName: String?
+    var nightMode: Bool?
+    var id: String { bundleID }
+
+    func matches(_ bundle: String) -> Bool { bundle == bundleID || bundle.hasPrefix(bundleID + ".") }
 }
 
 /// Apps whose audio is usually a call — skipped by default so voices don't rumble the sub.

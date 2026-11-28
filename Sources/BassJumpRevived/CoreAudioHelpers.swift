@@ -99,6 +99,19 @@ enum AudioSystem {
         allDevices().filter { $0.outputChannels > 0 && $0.transport != kAudioDeviceTransportTypeAggregate }
     }
 
+    /// Microphones and other inputs (the BassJump's own input and aggregates excluded).
+    static func inputDevices() -> [(id: AudioObjectID, uid: String, name: String)] {
+        allDevices()
+            .filter { !$0.looksLikeBassJump && $0.transport != kAudioDeviceTransportTypeAggregate && inputChannelCount($0.id) > 0 }
+            .map { ($0.id, $0.uid, $0.name) }
+    }
+
+    static func defaultInputDevice() -> AudioObjectID {
+        (try? CA.get(AudioObjectID(kAudioObjectSystemObject),
+                     address(kAudioHardwarePropertyDefaultInputDevice), AudioObjectID(kAudioObjectUnknown)))
+            ?? AudioObjectID(kAudioObjectUnknown)
+    }
+
     static func info(for id: AudioObjectID) -> AudioDeviceInfo? {
         guard let uid = CA.string(id, kAudioDevicePropertyDeviceUID) else { return nil }
         let name = CA.string(id, kAudioObjectPropertyName) ?? uid

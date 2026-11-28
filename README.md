@@ -45,6 +45,16 @@ system audio recording when asked.
 - **Speaker EQ:** a 10-band graphic EQ for your speakers (31 Hz – 16 kHz, ±12 dB, with
   presets), like 3.0.1's. It works in time-aligned mode, where the speakers play through the
   app; boosts automatically lower the overall level so nothing clips. Saved per output.
+- **Per-app sound:** give an app its own preset and/or night mode (Settings → Apps); it
+  switches back a few seconds after the app stops playing. A manual change in between sticks.
+- **Presets keep the whole sound:** custom presets save crossover, level, phase, both EQs and
+  night mode.
+- **Menu bar shortcuts:** scroll over the icon to change the bass level; ⌥-click toggles night mode.
+- **Control Center & widget:** power and night-mode controls, plus a desktop widget with
+  power, night mode and presets (macOS 26+).
+- **Calibrate with any microphone,** including an iPhone nearby (Continuity) held where you sit.
+- **Back up / restore settings** (Settings → General) as a .plist — handy for a new Mac.
+- **Languages:** English, Spanish, French, German and Japanese.
 - **Output guard:** if "BassJump Core" gets picked as the Mac's sound output, the app switches
   back to your speakers and tells you (3.0.1 hid the device with a kernel extension, which
   current macOS won't load). Turn off in Settings → Speakers.

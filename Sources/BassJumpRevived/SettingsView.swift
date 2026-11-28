@@ -23,10 +23,10 @@ enum SettingsWindow {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
             tabs.addTabViewItem(item)
         }
-        add(GeneralSettings(), "General", "gearshape", height: 470)
-        add(SoundSettings(), "Speakers", "hifispeaker.2", height: 650)
-        add(AppsSettings(), "Apps", "app.badge", height: 290)
-        add(HelpSettings(), "Help", "questionmark.circle", height: 400)
+        add(GeneralSettings(), String(localized: "General"), "gearshape", height: 530)
+        add(SoundSettings(), String(localized: "Speakers"), "hifispeaker.2", height: 650)
+        add(AppsSettings(), String(localized: "Apps"), "app.badge", height: 520)
+        add(HelpSettings(), String(localized: "Help"), "questionmark.circle", height: 400)
 
         // `--settings-tab N` opens a given tab (for screenshots/testing).
         let args = CommandLine.arguments
@@ -73,6 +73,7 @@ private extension Array {
 private struct GeneralSettings: View {
     @EnvironmentObject var c: BassJumpController
     @EnvironmentObject var updater: Updater
+    @State private var importError: String?
 
     var body: some View {
         Form {
@@ -102,6 +103,18 @@ private struct GeneralSettings: View {
             Section {
                 LabeledContent("Walk through the setup steps again") {
                     Button("Run Setup…") { AppDelegate.shared?.showOnboarding() }
+                }
+                LabeledContent {
+                    HStack {
+                        Button("Export…") { SettingsBackup.exportSettings() }
+                        Button("Import…") { importError = SettingsBackup.importSettings() }
+                    }
+                } label: {
+                    Text("Back up or restore settings")
+                    Text("Speakers, presets, EQ, app rules and shortcut — handy for a new Mac")
+                }
+                if let importError {
+                    Text(importError).foregroundStyle(.orange).font(.callout)
                 }
             }
         }
@@ -245,8 +258,64 @@ private struct AppsSettings: View {
                 }
                 .fixedSize()
             } header: { Text("Apps without bass") }
+            Section {
+                if c.appRules.isEmpty {
+                    Text("Give an app its own sound — for example Rock for Music, or night mode for the TV app. It switches back when the app stops playing.")
+                        .foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach($c.appRules) { $rule in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label(rule.appName, systemImage: "app")
+                            Spacer()
+                            Button("Remove") { c.appRules.removeAll { $0.bundleID == rule.bundleID } }
+                                .controlSize(.small)
+                        }
+                        HStack(spacing: 12) {
+                            Picker("Preset", selection: $rule.presetName) {
+                                Text("Don't change").tag(String?.none)
+                                ForEach(c.allPresets) { p in Text(p.name).tag(String?.some(p.name)) }
+                            }
+                            Picker("Night mode", selection: $rule.nightMode) {
+                                Text("Don't change").tag(Bool?.none)
+                                Text("On").tag(Bool?.some(true))
+                                Text("Off").tag(Bool?.some(false))
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                    .padding(.vertical, 2)
+                }
+                HStack {
+                    Menu("Add Playing App…") {
+                        let candidates = c.audioApps.filter { app in !c.appRules.contains { $0.bundleID == app.bundleID } }
+                        if candidates.isEmpty { Text("Play something in the app first") }
+                        ForEach(candidates) { app in
+                            Button { c.addAppRule(bundleID: app.bundleID, name: app.name) } label: {
+                                Label(app.name, systemImage: app.isPlaying ? "speaker.wave.2.fill" : "app")
+                            }
+                        }
+                    }
+                    .fixedSize()
+                    Button("Choose App…") { chooseApp() }
+                }
+            } header: { Text("Sound for specific apps") }
         }
         .formStyle(.grouped)
+    }
+}
+
+extension AppsSettings {
+    func chooseApp() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.prompt = "Choose"
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
+              let id = bundle.bundleIdentifier else { return }
+        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        c.addAppRule(bundleID: id, name: name)
     }
 }
 

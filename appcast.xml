@@ -5,6 +5,15 @@
     <link>https://github.com/09kleinkd/BassJumpRevived</link>
     <language>en</language>
     <item>
+      <title>BassJump Revived 5.4</title>
+      <pubDate>Sat, 28 Nov 2026 16:11:58 -0500</pubDate>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>5.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.2</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/09kleinkd/BassJumpRevived/releases/tag/v5.4</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/09kleinkd/BassJumpRevived/releases/download/v5.4/BassJump-5.4.zip" length="4207583" type="application/octet-stream" sparkle:edSignature="cqvolsXZq8OpNe2QjDetq1yDkHZkuxXKD/MVyBJeckm6Ryx8/XTAjB/ZFQX/tjedhCqK1hAUWPMONUJUE0jyAA=="/>
+    </item>
+    <item>
       <title>BassJump Revived 5.3</title>
       <pubDate>Thu, 12 Nov 2026 21:08:22 -0500</pubDate>
       <sparkle:version>12</sparkle:version>

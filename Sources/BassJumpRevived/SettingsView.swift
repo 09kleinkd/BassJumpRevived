@@ -24,7 +24,7 @@ enum SettingsWindow {
             tabs.addTabViewItem(item)
         }
         add(GeneralSettings(), String(localized: "General"), "gearshape", height: 530)
-        add(SoundSettings(), String(localized: "Speakers"), "hifispeaker.2", height: 650)
+        add(SoundSettings(), String(localized: "Speakers"), "hifispeaker.2", height: 710)
         add(AppsSettings(), String(localized: "Apps"), "app.badge", height: 520)
         add(HelpSettings(), String(localized: "Help"), "questionmark.circle", height: 400)
 
@@ -185,6 +185,10 @@ private struct SoundSettings: View {
                 Toggle(isOn: $c.followSystemVolume) {
                     Text("Follow the system volume")
                     Text("The bass rises and falls with your Mac's volume and mute")
+                }
+                Toggle(isOn: $c.standbyEnabled) {
+                    Text("Stand by when nothing is playing")
+                    Text("Saves battery: the sub sleeps when no app is playing sound and wakes as soon as one does")
                 }
                 Toggle(isOn: $c.pauseForHeadphones) {
                     Text("Pause for headphones and wireless speakers")

@@ -98,7 +98,11 @@ final class Calibrator: ObservableObject {
             phase = .failed(String(localized: "BassJump needs microphone access to calibrate. Allow it in Privacy & Security → Microphone."))
             return
         }
+        // Make sure the engine is running (it may be standing by to save battery).
+        controller.holdAwake = true
+        if !controller.status.isPlaying { try? await Task.sleep(for: .milliseconds(800)) }
         guard controller.status.isPlaying else {
+            controller.holdAwake = false
             phase = .failed(String(localized: "Turn BassJump on and make sure it's playing through your BassJump first."))
             return
         }
@@ -233,6 +237,7 @@ final class Calibrator: ObservableObject {
     }
 
     private func cleanup() {
+        controller?.holdAwake = false
         player?.terminate(); player = nil
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop(); engine = nil

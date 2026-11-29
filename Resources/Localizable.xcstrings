@@ -5650,6 +5650,90 @@
           }
         }
       }
+    },
+    "Ready — starts when something plays": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: se activa cuando algo suena"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prêt — démarre dès qu'un son est joué"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereit – startet, sobald etwas spielt"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待機中 — 音が鳴ると開始します"
+          }
+        }
+      }
+    },
+    "Stand by when nothing is playing": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reposo cuando no suena nada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veille quand rien ne joue"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereitschaft, wenn nichts spielt"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も再生していないときは待機"
+          }
+        }
+      }
+    },
+    "Saves battery: the sub sleeps when no app is playing sound and wakes as soon as one does": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahorra batería: el sub reposa cuando ninguna app reproduce sonido y despierta en cuanto una lo hace"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Économise la batterie : le caisson se met en veille quand aucune app ne joue de son et se réveille dès qu'une en joue"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spart Akku: Der Subwoofer ruht, wenn keine App Ton abspielt, und wacht auf, sobald eine es tut"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バッテリーを節約：どのアプリも音を再生していないときはサブを休止し、再生が始まるとすぐに再開します"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

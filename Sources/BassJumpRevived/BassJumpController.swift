@@ -14,7 +14,7 @@ final class BassJumpController: ObservableObject {
     private(set) static weak var shared: BassJumpController?
 
     enum Status: Equatable {
-        case off, playing(sub: String, main: String?), noDevice, notSpeakers, bassJumpIsOutput, error(String)
+        case off, playing(sub: String, main: String?), standby(sub: String), noDevice, notSpeakers, bassJumpIsOutput, error(String)
 
         var text: String {
             switch self {
@@ -23,6 +23,7 @@ final class BassJumpController: ObservableObject {
             case .playing(let sub, let main?): return String(localized: "Time-aligned: \(main) + \(sub)")
             case .noDevice: return String(localized: "BassJump not connected")
             case .notSpeakers: return String(localized: "Paused — sound is going to headphones or a wireless device")
+            case .standby: return String(localized: "Ready — starts when something plays")
             case .bassJumpIsOutput: return String(localized: "Paused — BassJump Core is selected as your sound output. Pick your speakers in Sound settings.")
             case .error(let msg): return msg
             }
@@ -54,6 +55,10 @@ final class BassJumpController: ObservableObject {
     @Published var appRules: [AppSoundRule] { didSet { defaults.encode(appRules, forKey: "appRules"); evaluateAppRules(force: true) } }
     /// App whose rule is in effect right now (shown in the menu).
     @Published private(set) var activeRuleAppName: String?
+    /// Stop the audio engine while nothing is playing (saves battery); restarts on the next sound.
+    @Published var standbyEnabled: Bool { didSet { saveGlobal(); if !standbyEnabled { wakeFromStandby() } } }
+    /// Keeps the engine running (calibration needs it).
+    var holdAwake = false { didSet { if holdAwake { wakeFromStandby() } } }
     /// Quieter bass with peaks held well down, for late at night.
     @Published var nightMode: Bool { didSet { saveGlobal(); applyParameters(); ControlBridge.stateChanged() } }
 
@@ -136,7 +141,7 @@ final class BassJumpController: ObservableObject {
         defaults.register(defaults: [
             "enabled": true, "followSystemVolume": true, "pauseForHeadphones": true,
             "subwooferUID": "", "hotKeyEnabled": true, "skipCalls": true, "loudness": false,
-            "stereoSubs": true, "notifyOnConnect": true, "liveIcon": true, "nightMode": false, "guardOutput": true, "nightScheduleEnabled": false, "nightStart": 22 * 60, "nightEnd": 7 * 60,
+            "stereoSubs": true, "notifyOnConnect": true, "liveIcon": true, "nightMode": false, "guardOutput": true, "nightScheduleEnabled": false, "standbyEnabled": true, "nightStart": 22 * 60, "nightEnd": 7 * 60,
             "crossover": 150.0, "level": 0.6, "alignedMode": false, "highPassMain": false, "alignmentMs": 0.0,
         ])
         enabled = defaults.bool(forKey: "enabled")
@@ -153,6 +158,7 @@ final class BassJumpController: ObservableObject {
         nightMode = defaults.bool(forKey: "nightMode")
         guardOutput = defaults.bool(forKey: "guardOutput")
         nightScheduleEnabled = defaults.bool(forKey: "nightScheduleEnabled")
+        standbyEnabled = defaults.bool(forKey: "standbyEnabled")
         nightStart = defaults.integer(forKey: "nightStart")
         nightEnd = defaults.integer(forKey: "nightEnd")
         tapVerified = defaults.bool(forKey: "tapVerified")
@@ -197,9 +203,8 @@ final class BassJumpController: ObservableObject {
             }
         })
 
-        meterTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
+        meterModel.onVisibilityChange = { [weak self] in self?.updateTimerRate() }
+        updateTimerRate()
         updateHotKey()
         Self.shared = self
         ControlBridge.listen { [weak self] request in
@@ -340,13 +345,33 @@ final class BassJumpController: ObservableObject {
             .map { $0.bundleID.isEmpty ? "pid \($0.pid)" : $0.bundleID }
     }
 
+    /// 20 Hz only while something needs it (open menu, animated icon while playing); otherwise
+    /// a relaxed 1 Hz housekeeping tick with generous tolerance so macOS can coalesce wake-ups.
+    private var timerIsFast: Bool?
+    private func updateTimerRate() {
+        let fast = meterModel.isVisible || (liveIcon && engine.isRunning) || iconLevel != 0
+        guard fast != timerIsFast else { return }
+        timerIsFast = fast
+        meterTimer?.invalidate()
+        let interval = fast ? 1.0 / 20 : 1.0
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        t.tolerance = fast ? 0.01 : 0.5
+        RunLoop.main.add(t, forMode: .common)
+        meterTimer = t
+    }
+
+    private var lastTwoSecond = 0.0, lastFiveSecond = 0.0, lastTenSecond = 0.0, lastMinute = 0.0
+
     private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
         let running = engine.isRunning
         let value = running ? engine.dsp.peak : 0
         if meterModel.isVisible || meterModel.level != 0 { meterModel.level = meterModel.isVisible ? value : 0 }
         if running { maxPeak = max(maxPeak, value); maxInput = max(maxInput, engine.dsp.inputPeak) }
         ticks += 1
-        if ticks % 3 == 0 {   // ~7 Hz is plenty for the menu bar icon
+        if timerIsFast != true || ticks % 3 == 0 {   // ~7 Hz is plenty for the menu bar icon
             let peak = running ? engine.dsp.peak : 0
             let bucket = !liveIcon || peak < 0.02 ? 0 : (peak < 0.15 ? 1 : (peak < 0.4 ? 2 : 3))
             if bucket != iconLevel { iconLevel = bucket }
@@ -354,7 +379,10 @@ final class BassJumpController: ObservableObject {
             if isLimiting != limiting { limiting = isLimiting }
         }
 
-        if ticks % 40 == 0 {   // every 2 s
+        if now - lastTwoSecond >= 1.95 {   // every 2 s
+            lastTwoSecond = now
+            checkStandby()
+            if !appRules.isEmpty { evaluateAppRules() }
             // Watchdog: if the audio callback stopped running, rebuild the engine.
             let count = engine.dsp.renderCount
             if running && !isAsleep && count == lastRenderCount {
@@ -386,13 +414,97 @@ final class BassJumpController: ObservableObject {
                 if g < 0.99 { log.notice("Limiter: \(20 * log10(g), privacy: .public) dB") }
             }
         }
-        if ticks % 200 == 0 { evaluateNightSchedule() }   // every 10 s
-        if ticks % 40 == 20 && !appRules.isEmpty { evaluateAppRules() }   // every 2 s
-        if ticks % 100 == 0 {
+        if now - lastTenSecond >= 9.9 { lastTenSecond = now; evaluateNightSchedule() }
+        if now - lastMinute >= 60 { lastMinute = now; checkIdleCPU() }
+        if now - lastFiveSecond >= 4.95 {
+            lastFiveSecond = now
             if running && debugLogging {
                 log.notice("Last 5 s — tap in: \(self.maxInput, privacy: .public), sub out: \(self.maxPeak, privacy: .public), gain \(self.engine.dsp.subGain, privacy: .public)")
             }
             maxPeak = 0; maxInput = 0
+        }
+        updateTimerRate()
+    }
+
+    // MARK: Standby (battery)
+
+    private(set) var inStandby = false
+    private var quietChecks = 0
+    private var processListeners: [PropertyListener] = []
+
+    /// Something (not us, not an app we exclude) has audio output running.
+    private func anyIncludedAppPlaying() -> Bool {
+        AudioSystem.audioProcesses().contains { $0.isPlaying && !isExcluded($0.bundleID) }
+    }
+
+    /// Every 2 s while running: after ~6 s with no app playing at all, stop the engine. Apps that
+    /// keep a silent stream open (some browsers) count as playing, so no sound is ever missed.
+    private func checkStandby() {
+        if inStandby {
+            if anyIncludedAppPlaying() { wakeFromStandby() }   // safety net for a missed listener
+            return
+        }
+        guard standbyEnabled, !holdAwake, engine.isRunning, case .playing = status,
+              calibrationOverride == nil, !anyIncludedAppPlaying() else { quietChecks = 0; return }
+        quietChecks += 1
+        guard quietChecks >= 3 else { return }
+        quietChecks = 0
+        inStandby = true
+        engine.stop()
+        watchDeviceHealth(sub: nil, main: nil)
+        if case .playing(let sub, _) = status { status = .standby(sub: sub) }
+        watchProcessesForSound()
+        log.info("Nothing playing — standing by")
+        updateTimerRate()
+    }
+
+    func wakeFromStandby() {
+        guard inStandby else { return }
+        inStandby = false
+        processListeners.removeAll()
+        log.info("Sound started — waking up")
+        reconcile()
+    }
+
+    /// While standing by, listen for any process starting output (instant wake, no polling).
+    private func watchProcessesForSound() {
+        processListeners.removeAll()
+        let addr = address(kAudioProcessPropertyIsRunningOutput)
+        for p in CA.objectList(AudioObjectID(kAudioObjectSystemObject), address(kAudioHardwarePropertyProcessObjectList)) {
+            if let l = PropertyListener(p, addr, { [weak self] in
+                DispatchQueue.main.async { if self?.anyIncludedAppPlaying() == true { self?.wakeFromStandby() } }
+            }) { processListeners.append(l) }
+        }
+    }
+
+    // MARK: Idle CPU safety net
+
+    private var lastCPUTime = 0.0, lastCPUWall = 0.0, busyIdleMinutes = 0
+    @Published private(set) var lastCPUPercent = 0.0
+
+    /// Once a minute: our own CPU use. If we're burning CPU while the engine is stopped, something
+    /// is stuck (e.g. a device vanished mid-IO) — tear audio down and rebuild.
+    private func checkIdleCPU() {
+        var usage = rusage(); getrusage(RUSAGE_SELF, &usage)
+        let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
+        let wall = ProcessInfo.processInfo.systemUptime
+        defer { lastCPUTime = cpu; lastCPUWall = wall }
+        guard lastCPUWall > 0, wall > lastCPUWall else { return }
+        lastCPUPercent = (cpu - lastCPUTime) / (wall - lastCPUWall) * 100
+        if !engine.isRunning && lastCPUPercent > 3 && !meterModel.isVisible {
+            busyIdleMinutes += 1
+            log.error("Idle but using \(self.lastCPUPercent, format: .fixed(precision: 1))% CPU (minute \(self.busyIdleMinutes))")
+            if busyIdleMinutes >= 2 {
+                busyIdleMinutes = 0
+                log.error("Resetting audio to recover from high idle CPU")
+                engine.stop()
+                deviceHealthListeners.removeAll(); watchedHealth = []
+                outputListeners.removeAll(); listenedOutput = AudioObjectID(kAudioObjectUnknown)
+                processListeners.removeAll()
+                reconcile()
+            }
+        } else {
+            busyIdleMinutes = 0
         }
     }
 
@@ -559,6 +671,18 @@ final class BassJumpController: ObservableObject {
         else if pauseForHeadphones && !AudioSystem.isSpeakers(defaultOut) { desired = .notSpeakers }
         else { desired = .playing(sub: stereoActive ? "two BassJumps" : sub!.name, main: alignedMode ? main?.name : nil) }
 
+        if case .playing(let subName, _) = desired, inStandby, !holdAwake {
+            // Still standing by: keep the engine off until something plays.
+            if !anyIncludedAppPlaying() {
+                status = .standby(sub: subName)
+                watchProcessesForSound()
+                return
+            }
+            inStandby = false
+            processListeners.removeAll()
+        }
+        if !(desired.isPlaying) { inStandby = false; processListeners.removeAll() }
+
         if case .playing = desired, let sub {
             let config = EngineConfig(aligned: alignedMode && main != nil, subUID: sub.uid,
                                       mainUID: alignedMode ? main?.uid : nil,
@@ -584,6 +708,7 @@ final class BassJumpController: ObservableObject {
             permissionProblem = false
         }
         status = desired
+        updateTimerRate()
     }
 
     /// If a BassJump has become the system's sound output (or alert-sound output), switch back
@@ -757,6 +882,7 @@ final class BassJumpController: ObservableObject {
             "Ignored apps: \(ignoredApps.isEmpty ? "none" : ignoredApps.joined(separator: ", "))",
             "Shortcut: \(hotKeyEnabled ? shortcut.display : "off")\(hotKeyConflict ? " (conflict — not registered)" : "")",
             "Audio permission verified: \(tapVerified)   Permission warning showing: \(permissionProblem)",
+            "Standby: \(standbyEnabled ? "on" : "off") (standing by now: \(inStandby))   App CPU last minute: \(String(format: "%.1f", lastCPUPercent))%",
             "Profile for: \(profileOutputName ?? "—")",
             "  crossover \(Int(crossover)) Hz, level \(Int(level * 100))%, aligned \(alignedMode), high-pass \(highPassMain), alignment \(alignmentMs) ms, phase \(invertSub ? "flipped" : "normal")",
             "  EQ \(eqEnabled ? "on" : "off"): \(eq1DB) dB @ \(Int(eq1Hz)) Hz, \(eq2DB) dB @ \(Int(eq2Hz)) Hz",
@@ -810,6 +936,7 @@ final class BassJumpController: ObservableObject {
         defaults.set(nightMode, forKey: "nightMode")
         defaults.set(guardOutput, forKey: "guardOutput")
         defaults.set(nightScheduleEnabled, forKey: "nightScheduleEnabled")
+        defaults.set(standbyEnabled, forKey: "standbyEnabled")
         defaults.set(nightStart, forKey: "nightStart")
         defaults.set(nightEnd, forKey: "nightEnd")
     }
@@ -818,7 +945,8 @@ final class BassJumpController: ObservableObject {
 @MainActor
 final class MeterModel: ObservableObject {
     @Published var level: Float = 0
-    var isVisible = false
+    var isVisible = false { didSet { if isVisible != oldValue { onVisibilityChange?() } } }
+    var onVisibilityChange: (() -> Void)?
 }
 
 struct AudioAppInfo: Identifiable, Hashable {
